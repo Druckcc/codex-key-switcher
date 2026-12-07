@@ -1,9 +1,9 @@
 param([string]$PluginDir = '')
 $ErrorActionPreference = 'Stop'
 # Apply (or re-apply) the multi-key switch patch for the whale widget
-# (api-balance-whale). Two files are copied in as-is; the other two are
+# (api-balance-whale). Two files are copied in as-is; the other three are
 # patched with unified diffs so whale's own code stays intact except for
-# the added hunks. Whatever is currently in the plugin dir is backed up
+# the changed hunks. Whatever is currently in the plugin dir is backed up
 # first, into last-reapply-backup\<timestamp>\ next to this script.
 # If the whale version changed a lot and a diff no longer applies, do NOT
 # force it: port the hunks by hand using CHANGES.md in this folder.
@@ -34,7 +34,7 @@ foreach ($rel in @('runtime\provider-profiles.mjs', 'scripts\profile-token-set.p
 # 2) Existing whale files: apply unified diffs (needs git on PATH).
 $git = Get-Command git -ErrorAction SilentlyContinue
 if (-not $git) { throw 'git not found on PATH; it is needed to apply the .diff files. See CHANGES.md for the manual route.' }
-foreach ($rel in @('runtime\dispatcher.mjs', 'desktop\ui\account-view.js')) {
+foreach ($rel in @('runtime\dispatcher.mjs', 'desktop\ui\account-view.js', 'desktop\ui\widget.html')) {
     $diff = Join-Path $kit "files\$($rel -replace '\\','/').diff"
     Push-Location $PluginDir
     try {

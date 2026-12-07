@@ -1,14 +1,16 @@
+diff --git a/runtime/dispatcher.mjs b/runtime/dispatcher.mjs
+index 38ba2b3..346024c 100644
 --- a/runtime/dispatcher.mjs
 +++ b/runtime/dispatcher.mjs
-@@ -12,6 +12,7 @@
+@@ -12,6 +12,7 @@ import { createInsightsService } from './insights.mjs';
  import { pricingSchedule } from './pricing-schedule.mjs';
  import { importWorkshop, exportWorkshop } from '../lib/workshop.mjs';
  import { providerRouteStatus, scheduleProviderToggle } from './provider-route.mjs';
-+import { profilesStatus, scheduleProfileSwitch, setProfileKey, clearProfileKey } from './provider-profiles.mjs';
++import { profilesStatus, scheduleProfileSwitch, setProfileKey, clearProfileKey, createProfile, deleteProfile } from './provider-profiles.mjs';
  
  export const UI_ORIGIN = 'whale://widget';
  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.gif': 'image/gif', '.mp3': 'audio/mpeg' };
-@@ -75,6 +76,26 @@
+@@ -75,6 +76,37 @@ export function createDispatcher({ dataDir = DATA_HOME, service = null, monitor
          try { return jsonResult(200, scheduleProviderToggle()); }
          catch (error) { return jsonResult(400, { ok: false, error: error?.message || '线路切换未启动' }); }
        }
@@ -31,6 +33,17 @@
 +        if (method !== 'POST') return jsonResult(405, { ok: false });
 +        try { return jsonResult(200, clearProfileKey(parsed().id)); }
 +        catch { return jsonResult(400, { ok: false, error: '钥匙清除失败，请重试' }); }
++      }
++      if (url.pathname === '/api/provider-profiles/create') {
++        if (method !== 'POST') return jsonResult(405, { ok: false });
++        const input = parsed();
++        try { return jsonResult(200, createProfile(input.name, input.key)); }
++        catch (error) { return jsonResult(400, { ok: false, error: error?.message || '添加失败，请重试' }); }
++      }
++      if (url.pathname === '/api/provider-profiles/delete') {
++        if (method !== 'POST') return jsonResult(405, { ok: false });
++        try { return jsonResult(200, deleteProfile(parsed().id)); }
++        catch (error) { return jsonResult(400, { ok: false, error: error?.message || '删除失败，请重试' }); }
 +      }
        if (url.pathname === '/api/insights' && method === 'GET') return jsonResult(200, await insights.get());
        if (url.pathname === '/api/usage-scopes' && method === 'GET') return jsonResult(200, whale.usageScopes());

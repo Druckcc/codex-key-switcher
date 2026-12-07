@@ -1,14 +1,17 @@
+diff --git a/desktop/ui/account-view.js b/desktop/ui/account-view.js
+index 06d03f3..3d81255 100644
 --- a/desktop/ui/account-view.js
 +++ b/desktop/ui/account-view.js
-@@ -18,6 +18,7 @@
+@@ -18,6 +18,8 @@
    const key = 'dshw-account-view';
    let mode = 'api', card = null, content = null, root = null, generation = 0, switching = false, latestNotice = null, closeTimer = null;
    let modeButtons = [], status = null, modeRevision = 0, routeButton = null, routeStatus = null;
 +  let profilesBox = null, profilesStatusEl = null, keyPanel = null, profilesData = null, profilesBusy = false;
++  let addPanel = null, addNameInput = null, addKeyInput = null;
    try { const saved = localStorage.getItem(key); if (validMode(saved)) mode = saved; } catch {}
    function text(parent, tag, value) { const el = document.createElement(tag); el.textContent = value; parent.append(el); return el; }
    function date(value) { if (!value) return '未知'; const d = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value); return Number.isFinite(d.getTime()) ? d.toLocaleString() : '未知'; }
-@@ -87,6 +88,85 @@
+@@ -87,6 +89,100 @@
        if (status) status.textContent = `正在切换到${next}，Codex 即将自动重启…`;
      } catch (error) { if (status) status.textContent = error.message; await loadRoute(); }
    }
@@ -77,33 +80,58 @@
 +        } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
 +        finally { save.disabled = false; }
 +      };
-+      const clear = text(row, 'button', '清除');
-+      clear.disabled = !profile.hasKey;
-+      clear.onclick = async () => {
-+        if (!confirm(`清除「${profile.name}」保存的钥匙？`)) return;
-+        try {
-+          const response = await fetch('/api/provider-profiles/key/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: profile.id }) });
-+          const data = await response.json();
-+          if (!response.ok || data.ok === false) throw Error(data.error || '钥匙清除失败，请重试');
-+          if (profilesStatusEl) profilesStatusEl.textContent = `「${profile.name}」钥匙已清除。`;
-+          loadProfiles();
-+        } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
-+      };
++      if (profile.canClear !== false) {
++        const clear = text(row, 'button', '清除');
++        clear.disabled = !profile.hasKey;
++        clear.onclick = async () => {
++          if (!confirm(`清除「${profile.name}」保存的钥匙？`)) return;
++          try {
++            const response = await fetch('/api/provider-profiles/key/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: profile.id }) });
++            const data = await response.json();
++            if (!response.ok || data.ok === false) throw Error(data.error || '钥匙清除失败，请重试');
++            if (profilesStatusEl) profilesStatusEl.textContent = `「${profile.name}」钥匙已清除。`;
++            loadProfiles();
++          } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
++        };
++      }
++      if (profile.canDelete) {
++        const del = text(row, 'button', '删除');
++        del.onclick = async () => {
++          if (!confirm(`删除档案「${profile.name}」？它保存的钥匙会一起删掉。`)) return;
++          try {
++            const response = await fetch('/api/provider-profiles/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: profile.id }) });
++            const data = await response.json();
++            if (!response.ok || data.ok === false) throw Error(data.error || '删除失败，请重试');
++            if (profilesStatusEl) profilesStatusEl.textContent = `「${profile.name}」已删除。`;
++            loadProfiles();
++          } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
++        };
++      }
 +    }
 +  }
    async function refresh() {
      if (mode !== 'subscription' || !card) return;
      const own = ++generation; content.replaceChildren(); text(content, 'p', '正在读取订阅快照…'); position();
-@@ -131,7 +211,7 @@
+@@ -131,19 +227,57 @@
      if (card) refresh();
    }
    function init() {
 -    const style = document.createElement('style'); style.textContent = `.whale-account-card{position:fixed;z-index:2147483646;width:280px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #9fcbd5;border-radius:16px;background:#f6fdff;color:#173d48;box-shadow:0 8px 26px #163f4433;font:13px/1.5 system-ui;pointer-events:auto}.whale-account-card p{margin:8px 0}.whale-account-card small{display:block;color:#496873}.whale-account-card progress{width:100%;accent-color:#258b9c}.whale-account-header{display:flex;justify-content:space-between;align-items:center}.whale-account-card button,.whale-account-menu button{cursor:pointer;border:1px solid #9fcbd5;border-radius:8px;padding:5px 9px;background:#fff;color:#173d48}.whale-account-menu{font:12px/1.5 system-ui;padding:5px}.whale-account-menu summary{cursor:pointer}.whale-account-menu button[aria-pressed=true]{background:#237f91;color:white}.whale-account-menu small{display:block;max-width:230px;margin-top:5px}`; document.head.append(style);
-+    const style = document.createElement('style'); style.textContent = `.whale-account-card{position:fixed;z-index:2147483646;width:280px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #9fcbd5;border-radius:16px;background:#f6fdff;color:#173d48;box-shadow:0 8px 26px #163f4433;font:13px/1.5 system-ui;pointer-events:auto}.whale-account-card p{margin:8px 0}.whale-account-card small{display:block;color:#496873}.whale-account-card progress{width:100%;accent-color:#258b9c}.whale-account-header{display:flex;justify-content:space-between;align-items:center}.whale-account-card button,.whale-account-menu button{cursor:pointer;border:1px solid #9fcbd5;border-radius:8px;padding:5px 9px;background:#fff;color:#173d48}.whale-account-menu{font:12px/1.5 system-ui;padding:5px}.whale-account-menu summary{cursor:pointer}.whale-account-menu button[aria-pressed=true]{background:#237f91;color:white}.whale-account-menu small{display:block;max-width:230px;margin-top:5px}.whale-profiles{display:flex;flex-direction:column;gap:5px;margin:6px 0}.whale-profile-row{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left}.whale-profile-row[aria-pressed=true]{background:#237f91;color:white}.whale-profile-state{font-size:11px;opacity:.75}.whale-key-toggle{margin:2px 0 6px}.whale-key-panel{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.whale-key-row{display:flex;gap:5px;align-items:center}.whale-key-name{min-width:3.4em}.whale-key-input{flex:1;min-width:0;border:1px solid #9fcbd5;border-radius:8px;padding:5px 7px;font:12px system-ui}`; document.head.append(style);
++    const style = document.createElement('style'); style.textContent = `.whale-account-card{position:fixed;z-index:2147483646;width:280px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #9fcbd5;border-radius:16px;background:#f6fdff;color:#173d48;box-shadow:0 8px 26px #163f4433;font:13px/1.5 system-ui;pointer-events:auto}.whale-account-card p{margin:8px 0}.whale-account-card small{display:block;color:#496873}.whale-account-card progress{width:100%;accent-color:#258b9c}.whale-account-header{display:flex;justify-content:space-between;align-items:center}.whale-account-card button,.whale-account-menu button{cursor:pointer;border:1px solid #9fcbd5;border-radius:8px;padding:5px 9px;background:#fff;color:#173d48}.whale-account-menu{font:12px/1.5 system-ui;padding:5px}.whale-account-menu summary{cursor:pointer}.whale-account-menu button[aria-pressed=true]{background:#237f91;color:white}.whale-account-menu small{display:block;max-width:230px;margin-top:5px}.whale-profiles{display:flex;flex-direction:column;gap:5px;margin:6px 0;max-height:36vh;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}.whale-profile-row{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left}.whale-profile-row[aria-pressed=true]{background:#237f91;color:white}.whale-profile-state{font-size:11px;opacity:.75}.whale-key-toggle{margin:2px 0 6px}.whale-key-panel{display:flex;flex-direction:column;gap:6px;margin-bottom:6px;max-height:42vh;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}.whale-key-row{display:flex;gap:5px;align-items:center}.whale-key-name{min-width:3.4em}.whale-key-input{flex:1;min-width:0;border:1px solid #9fcbd5;border-radius:8px;padding:5px 7px;font:12px system-ui}.whale-account-menu{flex:0 1 auto;min-height:0;max-height:100%;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}.whale-add-toggle{margin:2px 0 6px}.whale-add-panel{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.whale-add-input{border:1px solid #9fcbd5;border-radius:8px;padding:5px 7px;font:12px system-ui}.whale-add-row{display:flex;gap:5px;align-items:center}`; document.head.append(style);
      const menu = document.querySelector('.dshwv-menu');
      if (menu) {
        const details = text(menu, 'section', ''); details.className = 'whale-account-menu'; text(details, 'strong', '小鲸鱼 · 控制面板'); menu.prepend(details);
-@@ -144,6 +224,13 @@
+-      const row = text(details, 'div', ''); row.setAttribute('role', 'group'); row.setAttribute('aria-label', '额度展示模式');
+-      for (const [value, label] of [['api', 'API 余额'], ['subscription', 'Codex 订阅']]) { const button = text(row, 'button', label); button.dataset.mode = value; button.onclick = () => setMode(value); modeButtons.push(button); }
+-      text(details, 'p', '').className = 'whale-mode-description';
+-      const open = text(details, 'button', ''); open.className = 'whale-mode-open'; open.onclick = () => window.dispatchEvent(new Event(mode === 'subscription' ? 'whale-open-insights' : 'whale-open-settings'));
+-      status = text(details, 'small', '切换展示模式，不修改登录账号。'); status.setAttribute('role', 'status'); updateButtons();
++      // 菜单顶部不再放「API 余额 / Codex 订阅」页签，也没有模式说明与模式
++      // 跳转按钮：展示模式固定为现值（setMode 与 /api/display-mode 同步逻辑
++      // 保留不动，后端路由不删），下方「Codex 消耗线路」二选一切换与「项目
++      // 钥匙切换」原样保留。status 行保留作线路报错提示。
++      status = text(details, 'small', ''); status.setAttribute('role', 'status'); updateButtons();
+       const routeTitle = text(details, 'strong', 'Codex 消耗线路'); routeTitle.className = 'whale-route-title';
        routeButton = text(details, 'button', '正在读取线路…'); routeButton.className = 'whale-route-toggle'; routeButton.disabled = true; routeButton.onclick = toggleRoute;
        const routeHelp = text(details, 'small', '切换会自动备份、同步旧聊天并重启 Codex。'); routeHelp.className = 'whale-route-help';
        loadRoute();
@@ -112,7 +140,38 @@
 +      const keyToggle = text(details, 'button', '设置钥匙'); keyToggle.className = 'whale-key-toggle';
 +      keyPanel = text(details, 'div', ''); keyPanel.className = 'whale-key-panel'; keyPanel.hidden = true;
 +      keyToggle.onclick = () => { keyPanel.hidden = !keyPanel.hidden; if (!keyPanel.hidden) renderKeyPanel(); };
-+      profilesStatusEl = text(details, 'small', '每个项目一把钥匙，点一条即切换；钥匙只加密存在本机。'); profilesStatusEl.className = 'whale-route-help';
++      const addToggle = text(details, 'button', '＋ 添加钥匙'); addToggle.className = 'whale-add-toggle';
++      addPanel = text(details, 'div', ''); addPanel.className = 'whale-add-panel'; addPanel.hidden = true;
++      addNameInput = document.createElement('input');
++      addNameInput.type = 'text'; addNameInput.className = 'whale-add-input'; addNameInput.autocomplete = 'off';
++      addNameInput.placeholder = '名字（按中转站上的钥匙名填）';
++      addPanel.append(addNameInput);
++      addKeyInput = document.createElement('input');
++      addKeyInput.type = 'password'; addKeyInput.className = 'whale-add-input'; addKeyInput.autocomplete = 'off';
++      addKeyInput.placeholder = '粘贴新钥匙';
++      addPanel.append(addKeyInput);
++      const addRow = text(addPanel, 'div', ''); addRow.className = 'whale-add-row';
++      const addSave = text(addRow, 'button', '保存');
++      const addCancel = text(addRow, 'button', '取消');
++      addCancel.onclick = () => { addPanel.hidden = true; addNameInput.value = ''; addKeyInput.value = ''; };
++      addToggle.onclick = () => { addPanel.hidden = !addPanel.hidden; };
++      addSave.onclick = async () => {
++        const name = addNameInput.value.trim();
++        const value = addKeyInput.value.trim();
++        if (!name) { if (profilesStatusEl) profilesStatusEl.textContent = '先给新钥匙起个名字（按中转站上的名字填）。'; return; }
++        if (!value) { if (profilesStatusEl) profilesStatusEl.textContent = '先粘贴钥匙再保存。'; return; }
++        addSave.disabled = true;
++        try {
++          const response = await fetch('/api/provider-profiles/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, key: value }) });
++          const data = await response.json();
++          if (!response.ok || data.ok === false) throw Error(data.error || '添加失败，请重试');
++          addNameInput.value = ''; addKeyInput.value = ''; addPanel.hidden = true;
++          if (profilesStatusEl) profilesStatusEl.textContent = `「${name}」已添加，点它的行即可切换。`;
++          loadProfiles();
++        } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
++        finally { addSave.disabled = false; }
++      };
++      profilesStatusEl = text(details, 'small', '点一条即切换；新钥匙点「＋ 添加钥匙」；钥匙只加密存在本机。'); profilesStatusEl.className = 'whale-route-help';
 +      loadProfiles();
        const view = menu.querySelector('.dshwv-menuview');
        if (view) {
