@@ -1,0 +1,4 @@
+# Patch artifacts are line-ending sensitive: the .diff files must apply
+# against the whale plugin's LF files, so never let checkout rewrite them.
+*.diff text eol=lf
+patch/files/** text eol=lf
