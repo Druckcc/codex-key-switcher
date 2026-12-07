@@ -8,11 +8,21 @@
 
 > **形态说明**：本仓库的上一版是一个贴在 Codex 窗口边的独立悬浮小条。实践下来，切换这种事就应该长在你已经在用的工具里，而不是再往桌面上挂一个外挂——所以新版改为直接给鲸鱼面板打补丁，旧的小条代码已从仓库移除。
 
+## 前置：先装鲸鱼插件
+
+本仓库只是给鲸鱼打的补丁，**鲸鱼本体不在本仓库分发**。还没装鲸鱼的，先按这五步把地基铺好：
+
+1. **前提两件**：电脑上已装 Codex 桌面应用；并且你是某个中转站的用户——有订阅，或者手里有那个站的 API 令牌。没有中转站账号的话，鲸鱼和这个补丁都无从谈起。
+2. **拿插件包**：鲸鱼插件名叫 **api-balance-whale**，它不是应用商店里的公开软件，插件包从**你所用中转站的站方**获取（一般是站方给站内用户发的配套插件）。
+3. **放进插件目录**：把插件包解压到 Codex 的插件目录（`plugins` 文件夹），解压后的目录名就是 `api-balance-whale`，默认位置是 `%USERPROFILE%\plugins\api-balance-whale`。
+4. **在鲸鱼里填你自己的配置**：启动 Codex，鲸鱼挂件出现后，在鲸鱼里填**你自己的**中转站地址与令牌，确认鲸鱼原生的「订阅 / 中转站 API」二选一能正常切换。
+5. **再回来打补丁**：地基没问题了，再按下面「安装」一节给鲸鱼打上本仓库的补丁，面板里就会多出多钥匙切换。
+
 ## 前提
 
 - Windows 10/11，已安装 Codex 桌面应用；
-- 已经在用鲸鱼（api-balance-whale），且鲸鱼的路线已配好：中转站地址、模型、生效令牌都在 `provider-route.json` 里就位，原生的「订阅 / 中转站 API」二选一能正常切换；
-- 打补丁需要 `git` 在 PATH 里（只用来 `git apply` 三个 diff 文件）。
+- 已经按上面装好鲸鱼（api-balance-whale），且鲸鱼的路线已配好：中转站地址、模型、生效令牌都在 `provider-route.json` 里就位，原生的「订阅 / 中转站 API」二选一能正常切换；
+- 打补丁需要 `git` 在 PATH 里（只用来 `git apply` 四个 diff 文件）。
 
 ## 它是怎么工作的
 
@@ -35,8 +45,9 @@
 | `runtime/dispatcher.mjs` | 修改（diff） | 新增 6 条 `/api/provider-profiles*` 路由 |
 | `desktop/ui/account-view.js` | 修改（diff） | 「Codex 消耗线路」下方加「项目钥匙切换」区、「设置钥匙」面板与「＋ 添加钥匙」面板；菜单顶部去掉「API 余额 / Codex 订阅」页签；档案区滚动修复 |
 | `desktop/ui/widget.html` | 修改（diff） | 设置对话框里删掉一句指向已不存在页签的帮助文字 |
+| `desktop/ui/dashboard.js` | 修改（diff） | 删掉菜单底部「概览 / 用量 / 设置」页签栏，视图固定在设置页（消耗线路与项目钥匙切换所在页），后端数据与路由不动 |
 
-三个修改文件的逐处改动说明见 [`patch/CHANGES.md`](patch/CHANGES.md)（diff 打不上时按它手工搬）。
+四个修改文件的逐处改动说明见 [`patch/CHANGES.md`](patch/CHANGES.md)（diff 打不上时按它手工搬）。
 
 ## 安装
 
@@ -81,9 +92,14 @@ cd patch
 
 ## 回滚
 
-不要这个功能了：把 `patch\last-reapply-backup\<最近一次>\` 里备份的 `runtime\dispatcher.mjs`、`desktop\ui\account-view.js`、`desktop\ui\widget.html` 拷回插件同名位置，删掉插件里新增的 `runtime\provider-profiles.mjs`、`scripts\profile-token-set.ps1`，重启挂件即可。数据目录里的 `provider-profiles\` 留着不碍事，想清干净再删。
+不要这个功能了：把 `patch\last-reapply-backup\<最近一次>\` 里备份的 `runtime\dispatcher.mjs`、`desktop\ui\account-view.js`、`desktop\ui\widget.html`、`desktop\ui\dashboard.js` 拷回插件同名位置，删掉插件里新增的 `runtime\provider-profiles.mjs`、`scripts\profile-token-set.ps1`，重启挂件即可。数据目录里的 `provider-profiles\` 留着不碍事，想清干净再删。
 
 ## 更新记录
+
+**第四轮**（底部页签删除 + 前置说明）：
+
+- 删掉鲸鱼菜单底部「概览 / 用量 / 设置」页签栏：视图固定落在设置页（「Codex 消耗线路」与「项目钥匙切换」所在页），概览/用量两页不再可达；只删前端呈现，后端路由与数据一条未动（新增 `dashboard.js` 的 diff）；
+- README 新增「前置：先装鲸鱼插件」一节，把鲸鱼插件名与通用安装过程写清，方便没装过鲸鱼的人先把地基铺好。
 
 **第三轮**（面板自助管理 + 原钥匙入列）：
 

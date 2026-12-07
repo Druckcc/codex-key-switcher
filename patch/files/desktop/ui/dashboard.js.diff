@@ -1,0 +1,61 @@
+diff --git a/desktop/ui/dashboard.js b/desktop/ui/dashboard.js
+index ceec40d..b86ed0b 100644
+--- a/desktop/ui/dashboard.js
++++ b/desktop/ui/dashboard.js
+@@ -7,9 +7,8 @@
+     if(!settings||!usageArea||!header)return;
+     const originalControls=[...settings.querySelectorAll('button,input,select,textarea')];
+     menu.classList.add('whale-dashboard');header.querySelector('strong').textContent='小鲸鱼';
+-    let page='overview',generation=0,balance=null,insights=null,lastNotice=null;
++    let page='settings',generation=0,balance=null,insights=null,lastNotice=null;
+     const el=(parent,tag,value,cls)=>{const e=document.createElement(tag);if(value)e.textContent=value;if(cls)e.className=cls;parent.append(e);return e;};
+-    const nav=el(menu,'nav','','whale-dashboard-tabs');nav.setAttribute('role','tablist');nav.setAttribute('aria-label','小鲸鱼页面');header.after(nav);
+     const scroll=el(menu,'div','','whale-dashboard-scroll');
+     const overview=el(scroll,'section','','whale-overview');
+     const overviewData=el(overview,'div','','whale-overview-data');
+@@ -22,16 +21,8 @@
+     // The legacy navigation button remains available from the API overview.
+     const legacyNav=[...menu.children].find(e=>e.matches('[data-account-api]'));
+     if(legacyNav)overview.append(legacyNav);
+-    const tabs={};const panels={overview,usage,settings};
+-    for(const [name,label] of [['overview','概览'],['usage','用量'],['settings','设置']]){
+-      const button=el(nav,'button',label);button.id='whale-tab-'+name;button.dataset.page=name;button.setAttribute('role','tab');button.setAttribute('aria-controls','whale-page-'+name);button.onclick=()=>select(name);tabs[name]=button;
+-      panels[name].id='whale-page-'+name;panels[name].setAttribute('role','tabpanel');panels[name].setAttribute('aria-labelledby',button.id);
+-    }
+-    nav.addEventListener('keydown',event=>{
+-      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+-      const keys=Object.keys(tabs),current=keys.indexOf(page);const next=event.key==='Home'?0:event.key==='End'?2:(current+(event.key==='ArrowRight'?1:2))%3;
+-      event.preventDefault();select(keys[next]);tabs[keys[next]].focus();
+-    });
++    const panels={overview,usage,settings};
++    for(const [name,panel] of Object.entries(panels)){panel.id='whale-page-'+name;panel.setAttribute('role','tabpanel');}
+     const finite=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
+     const token=value=>finite(value)?value.toLocaleString()+' token':'暂无记录';
+     const date=value=>value&&Number.isFinite(new Date(value).getTime())?new Date(value).toLocaleString():'重置时间未知';
+@@ -84,12 +75,13 @@
+       }catch{if(own===generation){if(mode==='api')balance={ok:false};render();}}
+       finally{if(own===generation)refreshButton.disabled=false;}
+     }
+-    function select(next){
+-      if(!panels[next])return;page=next;
+-      for(const [key,panel] of Object.entries(panels)){panel.hidden=key!==page;tabs[key].setAttribute('aria-selected',String(key===page));tabs[key].tabIndex=key===page?0:-1;}
++    function select(){
++      // Round 4: the bottom tab bar (概览/用量/设置) was removed by user request;
++      // the view is pinned to the settings page and the other panels stay hidden.
++      page='settings';
++      for(const [key,panel] of Object.entries(panels))panel.hidden=key!==page;
+       const api=account.mode==='api';usageArea.hidden=!api;tokenUsage.hidden=api;
+       window.WhaleLegacyUsage.stop();
+-      if(page==='usage'&&api&&menu.classList.contains('dshwv-menu-open'))window.WhaleLegacyUsage.start();
+       scroll.scrollTop=0;render();window.WhaleRendering?.presentFor(100);
+     }
+     window.WhaleDashboard={select,refresh,get page(){return page;}};
+@@ -104,7 +96,7 @@
+     setInterval(()=>{if(wasOpen&&page!=='settings')refresh();},30000);
+     // Moving existing nodes preserves all original handlers and values.
+     if(originalControls.some(control=>!settings.contains(control)))throw Error('Dashboard lost an existing settings control');
+-    select('overview');
++    select('settings');
+   }
+   if(document.readyState!=='complete')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ })();

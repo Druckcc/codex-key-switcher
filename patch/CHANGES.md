@@ -1,6 +1,8 @@
 # 补丁对鲸鱼原有文件的改动说明
 
-补丁只**新增**两个文件（`runtime/provider-profiles.mjs`、`scripts/profile-token-set.ps1`，整文件收录在 `files/` 下），对鲸鱼原有的三个文件只做增量修改。修改以 unified diff 形式收录（`files/runtime/dispatcher.mjs.diff`、`files/desktop/ui/account-view.js.diff`、`files/desktop/ui/widget.html.diff`），本文件用文字把每处改动讲清，方便鲸鱼大版本变化、diff 打不上时手工搬运。定位锚点：在改后文件里搜 `provider-profiles`（dispatcher 与新模块）和 `whale-profile` / `whale-add`（account-view 的样式与行元素）。
+补丁只**新增**两个文件（`runtime/provider-profiles.mjs`、`scripts/profile-token-set.ps1`，整文件收录在 `files/` 下），对鲸鱼原有的四个文件只做增量修改。修改以 unified diff 形式收录（`files/runtime/dispatcher.mjs.diff`、`files/desktop/ui/account-view.js.diff`、`files/desktop/ui/widget.html.diff`、`files/desktop/ui/dashboard.js.diff`），本文件用文字把每处改动讲清，方便鲸鱼大版本变化、diff 打不上时手工搬运。定位锚点：在改后文件里搜 `provider-profiles`（dispatcher 与新模块）和 `whale-profile` / `whale-add`（account-view 的样式与行元素）。
+
+> 第四轮起新增 `dashboard.js` 的改动（见下节）；同轮 README 新增「前置：先装鲸鱼插件」一节（仓库说明变更，不动插件文件）。
 
 ## runtime/dispatcher.mjs（共 2 处）
 
@@ -35,6 +37,14 @@
 ## desktop/ui/widget.html（共 1 处）
 
 设置对话框里「记录本机 token 用量与任务状态」那条帮助文字删掉后半句（原文提示去菜单顶部切换到「Codex 订阅」页签——页签已不存在，留着会误导），只保留「不发送聊天内容。」。其余内容一字未动。
+
+## desktop/ui/dashboard.js（共 3 处，第四轮新增）
+
+鲸鱼菜单的页面组织在这个文件里：它原本现造一条底部页签栏（`nav.whale-dashboard-tabs`，概览/用量/设置三按钮），把菜单内容重组成三页。本轮只删前端呈现，后端路由与数据未动：
+
+1. **初始页改设置页**：`page` 初值 `overview` → `settings`，文件末尾的收尾调用 `select('overview')` → `select('settings')`。
+2. **删页签栏生成**：删掉 `nav` 页签栏的创建与插入、三按钮的生成循环与页签方向键（左右/Home/End）监听；三个面板只保留 `id` 与 `role=tabpanel` 标注，不再生成对应按钮。
+3. **`select()` 恒定落在设置页**：忽略传入页名，`page` 恒为 `settings`，概览/用量两页恒 `hidden`，并停掉用量页 legacy 轮询的启动——外部残留调用（如宠物气泡的 `WhaleDashboard.select('usage')`）也只会回到设置页。设置页就是「Codex 消耗线路」与「项目钥匙切换」所在页，打开菜单直接到位。
 
 ## 新增文件要点（便于对照搬运）
 
