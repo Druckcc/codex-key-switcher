@@ -1,0 +1,13 @@
+# 本地配置与钥匙：永远不要提交
+profiles.json
+keys/
+backups/
+current-token.dpapi
+state.json
+switcher.log
+strip-status.json
+
+# Python
+__pycache__/
+*.pyc
+*.tmp
