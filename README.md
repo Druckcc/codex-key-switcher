@@ -1,105 +1,79 @@
-# Codex Key Switcher（Codex 钥匙切换小条）
+# Codex Key Switcher（Codex 多钥匙切换 · 鲸鱼面板补丁）
 
-一个贴在 Codex 桌面应用窗口边上的小浮条，让你在 **账号订阅** 和 **多个 API 钥匙** 之间一键切换线路：
+给鲸鱼（api-balance-whale）面板加的一块「项目钥匙切换」区，让你在 **账号订阅** 和 **多个项目的 API 钥匙** 之间随点随切：
 
 - 平时用自己的会员订阅；
-- 做哪个项目，就切到哪个项目的 API 钥匙（中转站 / 官方 API 均可）；
-- 同时在好几个项目里干活的人，可以给每个项目建一条档案，随点随切。
+- 做哪个项目，就在鲸鱼面板里点哪个项目的钥匙；
+- 每条项目档案单独填/换/清钥匙，钥匙只加密存在本机。
 
-切换时会重启 Codex，重启后即按新线路工作。小条只在 Codex 窗口存在时出现，Codex 关掉或最小化时自动隐藏，不占桌面、不进托盘。
+> **形态说明**：本仓库的上一版是一个贴在 Codex 窗口边的独立悬浮小条。实践下来，切换这种事就应该长在你已经在用的工具里，而不是再往桌面上挂一个外挂——所以新版改为直接给鲸鱼面板打补丁，旧的小条代码已从仓库移除。
+
+## 前提
+
+- Windows 10/11，已安装 Codex 桌面应用；
+- 已经在用鲸鱼（api-balance-whale），且鲸鱼的路线已配好：中转站地址、模型、生效令牌都在 `provider-route.json` 里就位，原生的「订阅 / 中转站 API」二选一能正常切换；
+- 打补丁需要 `git` 在 PATH 里（只用来 `git apply` 两个 diff 文件）。
 
 ## 它是怎么工作的
 
-Codex 的线路写在 `config.toml` 里。本工具用一个**固定的 provider id**（默认 `key_switcher`）管理配置：
+鲸鱼原生只有两个档位：订阅 / 中转站 API，且中转档只有一份生效令牌。本补丁在它上面加了一层**多档案**：
 
-- **订阅档**：`[model_providers.key_switcher]` 段写 `requires_openai_auth = true`，Codex 走你登录的账号订阅；
-- **API 档**：同一段写该档案的 `base_url`，并挂一个 auth 命令 —— Codex 需要钥匙时，会调用随附的 `token-broker.ps1`，由它解密当前档案的钥匙并输出。
+- 每条中转档案 = 一个名字 + 一把钥匙，钥匙用 **Windows DPAPI（CurrentUser）** 加密后单独存一个文件；
+- 切到某条档案 = 先把这条档案的令牌文件换成当前生效的那份（换之前整份备份），再**复用鲸鱼原生的 apply-toggle 链**落档（备份 config 与会话、迁移会话的 provider、重写 config、重启 Codex），和你手点原生二选一走的是同一条路；
+- 中转档之间互切（已经在中转档）只换令牌 + 在 route 锁保护下重启 Codex 让它重读，不再全量走一遍迁移；
+- 切回「会员订阅」就是原生订阅档。
 
-因为 provider id 恒定，切换时不需要迁移会话和历史记录。每次改 `config.toml` 前，本工具都会先把原文件备份到 `backups/` 目录。
+档案数据放在鲸鱼的**数据目录**里（`<Codex 数据目录>\whale-widget\provider-profiles\`，含 `profiles.json`、每把钥匙一个 `.dpapi`、换令牌前的 `backups\`），不在插件安装目录里，鲸鱼更新覆盖不到。
 
-另有 **whale 模式**：如果你已经在用鲸鱼（api-balance-whale）的路线切换，可以把模式设为 `whale`，本工具改为换鲸鱼的令牌文件并调用它的 `provider-route.mjs --apply-toggle` 完成切换。默认是 `standalone`，不需要鲸鱼。
+## 补丁内容
+
+| 文件 | 类型 | 说明 |
+| --- | --- | --- |
+| `runtime/provider-profiles.mjs` | 新增（整文件） | 多档案存储、DPAPI 钥匙管理、切换调度 |
+| `scripts/profile-token-set.ps1` | 新增（整文件） | 从 stdin 读钥匙 → DPAPI 加密落盘，明文不落盘、不进日志、不回显 |
+| `runtime/dispatcher.mjs` | 修改（diff） | 新增 4 条 `/api/provider-profiles*` 路由 |
+| `desktop/ui/account-view.js` | 修改（diff） | 原「Codex 消耗线路」下方加「项目钥匙切换」区与「设置钥匙」面板 |
+
+两个修改文件的逐处改动说明见 [`patch/CHANGES.md`](patch/CHANGES.md)（diff 打不上时按它手工搬）。
 
 ## 安装
 
-环境要求：Windows 10/11、已安装 Codex 桌面应用、Python 3.10+（只用标准库，无第三方依赖）。
-
-1. 把本仓库下载/克隆到任意目录，例如 `C:\Tools\codex-key-switcher\`。
-2. 把 `profiles.example.json` 复制一份，改名为 `profiles.json`，按下面说明改成你自己的档案。
-3. 启动小条：
-
-   ```powershell
-   pythonw switcher.py
-   ```
-
-   想开机自启：建一个计划任务或把快捷方式放进启动文件夹，目标写
-   `pythonw.exe <本目录>\switcher.py` 即可（无黑框、无窗口）。
-
-4. 打开 Codex，小条会贴在窗口右边缘。点任意一条档案即切换。
-
-## 配置档案（profiles.json）
-
-所有档案都在 `profiles.json` 里，**想加几条加几条，名字随便改**，改完存盘小条会自动重载，不用重启小条。
-
-```json
-{
-  "settings": {
-    "mode": "standalone",
-    "provider_id": "key_switcher",
-    "codex_home": "",
-    "restart_codex_on_switch": true,
-    "whale": { "route_mjs": "", "node": "" }
-  },
-  "profiles": [
-    { "id": "subscription", "name": "会员订阅", "type": "subscription", "model": "" },
-    { "id": "project-a", "name": "项目A", "type": "api", "base_url": "https://your-relay.example.com", "model": "" },
-    { "id": "project-b", "name": "项目B", "type": "api", "base_url": "https://your-relay.example.com", "model": "" }
-  ]
-}
+```powershell
+cd patch
+.\reapply.ps1 -PluginDir <你的鲸鱼插件目录>
 ```
 
-字段说明：
+不传 `-PluginDir` 时默认找 `%USERPROFILE%\plugins\api-balance-whale`。脚本会先把插件里将被动到的文件备份到 `patch\last-reapply-backup\<时间>\`，再装新文件、打 diff（已打过的会自动跳过）。装完**重启鲸鱼挂件**，打开鲸鱼菜单，「Codex 消耗线路」下面就多出「项目钥匙切换」。
+
+## 档案
+
+首次打开面板时自动生成四条预置档案：**会员订阅**（无需钥匙）和 **项目A / 项目B / 项目C**（各需填一把钥匙）。
+
+想改名、加档案、删档案：直接改数据目录里的 `profiles.json`，面板下次打开即按新表渲染。每条档案字段：
 
 | 字段 | 说明 |
 | --- | --- |
-| `id` | 档案的内部编号，英文/数字/连字符，同一文件里不重复；钥匙文件按它命名，改 id 等于新建档案 |
-| `name` | 显示在小条上的名字，随便写、随时改 |
-| `type` | `subscription`（账号订阅）或 `api`（API 钥匙） |
-| `base_url` | 仅 api 档案：你的中转站或 API 地址 |
-| `model` | 可选：切到这条档案时同时把 Codex 的 `model` 改成它；留空表示不改模型 |
-| `settings.mode` | `standalone`（默认）或 `whale` |
-| `settings.codex_home` | Codex 配置目录；留空时依次取环境变量 `CODEX_HOME`、`~/.codex` |
-| `settings.provider_id` | 写进 config.toml 的 provider id，一般不用改 |
-| `settings.whale.route_mjs` | 仅 whale 模式：鲸鱼 `provider-route.mjs` 的路径 |
+| `id` | 内部编号，只许小写字母/数字/连字符（`^[a-z0-9-]{1,40}$`）；钥匙文件名按它定，改 id 等于新建档案 |
+| `name` | 显示名，随便写 |
+| `kind` | `subscription`（订阅，只留一条）或 `relay`（中转钥匙档案） |
+| `tokenFile` | 仅 relay：该档案的 DPAPI 文件名，如 `project-a.dpapi` |
 
-订阅档案通常只需要一条。不喜欢示例里的「项目A / 项目B」名字？直接改 `name` 就行，`id` 保持不变则已保存的钥匙不受影响。
-
-## 填钥匙
-
-点小条底部的「设置钥匙」，在对应档案那一行粘贴钥匙并保存。之后点小条上那一行即可切过去。
-
-- 钥匙粘贴后立即用 **Windows DPAPI（CurrentUser）** 加密，存为 `keys/<档案id>.dpapi`；
-- 明文钥匙不写进任何文件、不进日志；换到某条 API 档案时，当前钥匙的密文会复制为 `current-token.dpapi`，由 `token-broker.ps1` 在 Codex 调用时解密输出；
-- DPAPI 密文只有**本机当前 Windows 账号**能解开，拷到别的电脑/别的账号无效。
+填钥匙在面板里完成：点「设置钥匙」，在对应档案那行粘贴并保存。之后点档案行即切换（会弹确认框，因为 Codex 要关重开）。
 
 ## 安全说明
 
-- **钥匙只存本机**：本工具没有任何上传、联网发送钥匙的行为；切换只改本机 `config.toml` 并重启 Codex。
-- `profiles.json`、`keys/`、`current-token.dpapi`、`backups/` 都已写进 `.gitignore`，**不要**把它们提交到任何仓库——`profiles.json` 里虽然没有钥匙明文，但包含你的中转站地址。
-- 分享这个工具给别人时，只发仓库代码（`switcher.py`、`token-broker.ps1`、`profiles.example.json` 等），每个人在自己电脑上填自己的钥匙。
-- 每次切换前自动备份 `config.toml` 到 `backups/`；切坏了把最新的备份拷回 Codex 配置目录覆盖 `config.toml`，再重启 Codex 即可回滚。
+- 钥匙明文只经面板密码框 → 鲸鱼进程内请求 → 分发器 → `profile-token-set.ps1` 的 stdin 这一条路，加密后才落盘；不回显、不写日志、不进命令行参数；
+- DPAPI 密文只有**本机当前 Windows 账号**能解开，拷到别的电脑/账号无效；
+- 钥匙类接口出错只回通用文案，不透传底层异常；
+- 本补丁没有任何联网发送钥匙的行为，切换只动本机文件与本机进程。
 
-## 命令行（可选）
+## 鲸鱼更新后
 
-```powershell
-python switcher.py --detect            # 打印当前生效的档案 id
-python switcher.py --switch project-a  # 直接切换到指定档案
-python switcher.py --save-key project-a  # 从标准输入读一行钥匙，加密保存
-python switcher.py --clear-key project-a # 清除某档案已保存的钥匙
-```
+鲸鱼更新可能把插件文件盖回原版（档案数据在数据目录里，不受影响）。重新跑一遍 `patch\reapply.ps1` 即可：它先备份当前版本再重打。若新版鲸鱼改动较大、diff 打不上，脚本会停下报错——这时按 [`patch/CHANGES.md`](patch/CHANGES.md) 里定位锚点（搜 `provider-profiles` / `whale-profile`）把改动段手工搬过去，不要整文件硬覆盖。
 
-## 卸载
+## 回滚
 
-关掉小条（点右上角 ✕ 或结束 `pythonw.exe` 进程），删掉本目录即可。若用 standalone 模式切过线路，`config.toml` 里会留有 `key_switcher` 段：把 `backups/` 里最早的那份备份拷回覆盖，或手动删掉 `[model_providers.key_switcher]` 段并把顶层 `model_provider` 改回你原来的值。
+不要这个功能了：把 `patch\last-reapply-backup\<最近一次>\` 里备份的 `runtime\dispatcher.mjs`、`desktop\ui\account-view.js` 拷回插件同名位置，删掉插件里新增的 `runtime\provider-profiles.mjs`、`scripts\profile-token-set.ps1`，重启挂件即可。数据目录里的 `provider-profiles\` 留着不碍事，想清干净再删。
 
 ## License
 

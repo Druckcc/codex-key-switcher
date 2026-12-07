@@ -1,13 +1,4 @@
-# 本地配置与钥匙：永远不要提交
+# 本地重打备份与钥匙数据：永远不要提交
+patch/last-reapply-backup/
+*.dpapi
 profiles.json
-keys/
-backups/
-current-token.dpapi
-state.json
-switcher.log
-strip-status.json
-
-# Python
-__pycache__/
-*.pyc
-*.tmp

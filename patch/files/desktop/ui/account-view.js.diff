@@ -1,0 +1,119 @@
+--- a/desktop/ui/account-view.js
++++ b/desktop/ui/account-view.js
+@@ -18,6 +18,7 @@
+   const key = 'dshw-account-view';
+   let mode = 'api', card = null, content = null, root = null, generation = 0, switching = false, latestNotice = null, closeTimer = null;
+   let modeButtons = [], status = null, modeRevision = 0, routeButton = null, routeStatus = null;
++  let profilesBox = null, profilesStatusEl = null, keyPanel = null, profilesData = null, profilesBusy = false;
+   try { const saved = localStorage.getItem(key); if (validMode(saved)) mode = saved; } catch {}
+   function text(parent, tag, value) { const el = document.createElement(tag); el.textContent = value; parent.append(el); return el; }
+   function date(value) { if (!value) return '未知'; const d = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value); return Number.isFinite(d.getTime()) ? d.toLocaleString() : '未知'; }
+@@ -87,6 +88,85 @@
+       if (status) status.textContent = `正在切换到${next}，Codex 即将自动重启…`;
+     } catch (error) { if (status) status.textContent = error.message; await loadRoute(); }
+   }
++  async function loadProfiles() {
++    try {
++      const response = await fetch('/api/provider-profiles', { cache: 'no-store' });
++      const data = await response.json();
++      if (!response.ok || data.ok === false) throw Error(data.error || '无法读取钥匙档案');
++      profilesData = data; renderProfiles();
++    } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
++  }
++  function renderProfiles() {
++    if (!profilesBox || !profilesData) return;
++    profilesBox.replaceChildren();
++    for (const profile of profilesData.profiles) {
++      const row = text(profilesBox, 'button', ''); row.className = 'whale-profile-row'; row.dataset.id = profile.id;
++      text(row, 'span', profile.name).className = 'whale-profile-name';
++      text(row, 'span', profile.active ? '✓ 当前' : profile.kind === 'subscription' ? '订阅' : profile.hasKey ? '已填钥匙' : '先填钥匙').className = 'whale-profile-state';
++      row.disabled = profilesBusy || profilesData.switching;
++      if (profile.active) row.setAttribute('aria-pressed', 'true');
++      row.onclick = () => switchProfile(profile);
++    }
++    if (keyPanel && !keyPanel.hidden) renderKeyPanel();
++  }
++  async function switchProfile(profile) {
++    if (profilesBusy || !profilesData || profilesData.switching) return;
++    if (profile.active) { if (profilesStatusEl) profilesStatusEl.textContent = '已经是当前线路。'; return; }
++    if (profile.kind !== 'subscription' && !profile.hasKey) {
++      if (profilesStatusEl) profilesStatusEl.textContent = `先给「${profile.name}」填钥匙：点下方「设置钥匙」。`;
++      if (keyPanel) { keyPanel.hidden = false; renderKeyPanel(); }
++      return;
++    }
++    if (!confirm(`将切换到「${profile.name}」。Codex 会自动关闭并重新打开，未完成的生成任务会被中断；聊天记录不会删除。是否继续？`)) return;
++    profilesBusy = true; renderProfiles();
++    try {
++      const response = await fetch('/api/provider-profiles/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: profile.id }) });
++      const data = await response.json();
++      if (!response.ok || data.ok === false) throw Error(data.error || '钥匙切换未启动');
++      if (profilesStatusEl) profilesStatusEl.textContent = `正在切换到「${profile.name}」，Codex 即将自动重启…`;
++    } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
++    finally { profilesBusy = false; loadProfiles(); loadRoute(); }
++  }
++  function renderKeyPanel() {
++    if (!keyPanel || !profilesData) return;
++    keyPanel.replaceChildren();
++    for (const profile of profilesData.profiles) {
++      if (profile.kind === 'subscription') continue;
++      const row = text(keyPanel, 'div', ''); row.className = 'whale-key-row';
++      text(row, 'span', profile.name).className = 'whale-key-name';
++      const input = document.createElement('input');
++      input.type = 'password'; input.className = 'whale-key-input'; input.autocomplete = 'off';
++      input.placeholder = profile.hasKey ? '已保存（输入新钥匙可替换）' : '粘贴该项目用的 key';
++      row.append(input);
++      const save = text(row, 'button', '保存');
++      save.onclick = async () => {
++        const value = input.value.trim();
++        if (!value) { if (profilesStatusEl) profilesStatusEl.textContent = '先粘贴钥匙再保存。'; return; }
++        save.disabled = true;
++        try {
++          const response = await fetch('/api/provider-profiles/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: profile.id, key: value }) });
++          const data = await response.json();
++          if (!response.ok || data.ok === false) throw Error(data.error || '钥匙保存失败，请重试');
++          input.value = '';
++          if (profilesStatusEl) profilesStatusEl.textContent = `「${profile.name}」钥匙已加密保存。`;
++          loadProfiles();
++        } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
++        finally { save.disabled = false; }
++      };
++      const clear = text(row, 'button', '清除');
++      clear.disabled = !profile.hasKey;
++      clear.onclick = async () => {
++        if (!confirm(`清除「${profile.name}」保存的钥匙？`)) return;
++        try {
++          const response = await fetch('/api/provider-profiles/key/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: profile.id }) });
++          const data = await response.json();
++          if (!response.ok || data.ok === false) throw Error(data.error || '钥匙清除失败，请重试');
++          if (profilesStatusEl) profilesStatusEl.textContent = `「${profile.name}」钥匙已清除。`;
++          loadProfiles();
++        } catch (error) { if (profilesStatusEl) profilesStatusEl.textContent = error.message; }
++      };
++    }
++  }
+   async function refresh() {
+     if (mode !== 'subscription' || !card) return;
+     const own = ++generation; content.replaceChildren(); text(content, 'p', '正在读取订阅快照…'); position();
+@@ -131,7 +211,7 @@
+     if (card) refresh();
+   }
+   function init() {
+-    const style = document.createElement('style'); style.textContent = `.whale-account-card{position:fixed;z-index:2147483646;width:280px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #9fcbd5;border-radius:16px;background:#f6fdff;color:#173d48;box-shadow:0 8px 26px #163f4433;font:13px/1.5 system-ui;pointer-events:auto}.whale-account-card p{margin:8px 0}.whale-account-card small{display:block;color:#496873}.whale-account-card progress{width:100%;accent-color:#258b9c}.whale-account-header{display:flex;justify-content:space-between;align-items:center}.whale-account-card button,.whale-account-menu button{cursor:pointer;border:1px solid #9fcbd5;border-radius:8px;padding:5px 9px;background:#fff;color:#173d48}.whale-account-menu{font:12px/1.5 system-ui;padding:5px}.whale-account-menu summary{cursor:pointer}.whale-account-menu button[aria-pressed=true]{background:#237f91;color:white}.whale-account-menu small{display:block;max-width:230px;margin-top:5px}`; document.head.append(style);
++    const style = document.createElement('style'); style.textContent = `.whale-account-card{position:fixed;z-index:2147483646;width:280px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #9fcbd5;border-radius:16px;background:#f6fdff;color:#173d48;box-shadow:0 8px 26px #163f4433;font:13px/1.5 system-ui;pointer-events:auto}.whale-account-card p{margin:8px 0}.whale-account-card small{display:block;color:#496873}.whale-account-card progress{width:100%;accent-color:#258b9c}.whale-account-header{display:flex;justify-content:space-between;align-items:center}.whale-account-card button,.whale-account-menu button{cursor:pointer;border:1px solid #9fcbd5;border-radius:8px;padding:5px 9px;background:#fff;color:#173d48}.whale-account-menu{font:12px/1.5 system-ui;padding:5px}.whale-account-menu summary{cursor:pointer}.whale-account-menu button[aria-pressed=true]{background:#237f91;color:white}.whale-account-menu small{display:block;max-width:230px;margin-top:5px}.whale-profiles{display:flex;flex-direction:column;gap:5px;margin:6px 0}.whale-profile-row{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left}.whale-profile-row[aria-pressed=true]{background:#237f91;color:white}.whale-profile-state{font-size:11px;opacity:.75}.whale-key-toggle{margin:2px 0 6px}.whale-key-panel{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.whale-key-row{display:flex;gap:5px;align-items:center}.whale-key-name{min-width:3.4em}.whale-key-input{flex:1;min-width:0;border:1px solid #9fcbd5;border-radius:8px;padding:5px 7px;font:12px system-ui}`; document.head.append(style);
+     const menu = document.querySelector('.dshwv-menu');
+     if (menu) {
+       const details = text(menu, 'section', ''); details.className = 'whale-account-menu'; text(details, 'strong', '小鲸鱼 · 控制面板'); menu.prepend(details);
+@@ -144,6 +224,13 @@
+       routeButton = text(details, 'button', '正在读取线路…'); routeButton.className = 'whale-route-toggle'; routeButton.disabled = true; routeButton.onclick = toggleRoute;
+       const routeHelp = text(details, 'small', '切换会自动备份、同步旧聊天并重启 Codex。'); routeHelp.className = 'whale-route-help';
+       loadRoute();
++      const profTitle = text(details, 'strong', '项目钥匙切换'); profTitle.className = 'whale-route-title';
++      profilesBox = text(details, 'div', ''); profilesBox.className = 'whale-profiles';
++      const keyToggle = text(details, 'button', '设置钥匙'); keyToggle.className = 'whale-key-toggle';
++      keyPanel = text(details, 'div', ''); keyPanel.className = 'whale-key-panel'; keyPanel.hidden = true;
++      keyToggle.onclick = () => { keyPanel.hidden = !keyPanel.hidden; if (!keyPanel.hidden) renderKeyPanel(); };
++      profilesStatusEl = text(details, 'small', '每个项目一把钥匙，点一条即切换；钥匙只加密存在本机。'); profilesStatusEl.className = 'whale-route-help';
++      loadProfiles();
+       const view = menu.querySelector('.dshwv-menuview');
+       if (view) {
+         const rows = [...view.children];

@@ -1,0 +1,37 @@
+--- a/runtime/dispatcher.mjs
++++ b/runtime/dispatcher.mjs
+@@ -12,6 +12,7 @@
+ import { pricingSchedule } from './pricing-schedule.mjs';
+ import { importWorkshop, exportWorkshop } from '../lib/workshop.mjs';
+ import { providerRouteStatus, scheduleProviderToggle } from './provider-route.mjs';
++import { profilesStatus, scheduleProfileSwitch, setProfileKey, clearProfileKey } from './provider-profiles.mjs';
+ 
+ export const UI_ORIGIN = 'whale://widget';
+ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.gif': 'image/gif', '.mp3': 'audio/mpeg' };
+@@ -75,6 +76,26 @@
+         try { return jsonResult(200, scheduleProviderToggle()); }
+         catch (error) { return jsonResult(400, { ok: false, error: error?.message || '线路切换未启动' }); }
+       }
++      if (url.pathname === '/api/provider-profiles') {
++        if (method === 'GET') return jsonResult(200, profilesStatus());
++        return jsonResult(405, { ok: false });
++      }
++      if (url.pathname === '/api/provider-profiles/switch') {
++        if (method !== 'POST') return jsonResult(405, { ok: false });
++        try { return jsonResult(200, scheduleProfileSwitch(parsed().id)); }
++        catch (error) { return jsonResult(400, { ok: false, error: error?.message || '钥匙切换未启动' }); }
++      }
++      if (url.pathname === '/api/provider-profiles/key') {
++        if (method !== 'POST') return jsonResult(405, { ok: false });
++        const input = parsed();
++        try { return jsonResult(200, setProfileKey(input.id, input.key)); }
++        catch { return jsonResult(400, { ok: false, error: '钥匙保存失败，请重试' }); }
++      }
++      if (url.pathname === '/api/provider-profiles/key/clear') {
++        if (method !== 'POST') return jsonResult(405, { ok: false });
++        try { return jsonResult(200, clearProfileKey(parsed().id)); }
++        catch { return jsonResult(400, { ok: false, error: '钥匙清除失败，请重试' }); }
++      }
+       if (url.pathname === '/api/insights' && method === 'GET') return jsonResult(200, await insights.get());
+       if (url.pathname === '/api/usage-scopes' && method === 'GET') return jsonResult(200, whale.usageScopes());
+       if (url.pathname === '/api/account-notices') return method === 'GET' ? jsonResult(200, whale.accountNotices()) : jsonResult(405, {ok:false});
